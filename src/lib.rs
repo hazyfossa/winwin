@@ -7,21 +7,23 @@ pub mod resources;
 #[cfg(feature = "webview-env")]
 pub mod webview_env;
 
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::Win32::Foundation::HWND;
-
 #[cfg(not(target_os = "windows"))]
 compile_error!("WinWin is only supported on windows");
 
-// TODO: gate rwh behind a feature
-fn hwnd(window: impl HasWindowHandle) -> HWND {
-    match window
-        .window_handle()
-        .expect("Failed to get window handle")
-        .as_raw()
-    {
-        RawWindowHandle::Win32(h) => HWND(h.hwnd.get() as _),
-        _ => unreachable!(), // guarded by compilation check above
+#[cfg(feature = "rwh")]
+mod rwh {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use windows::Win32::Foundation::HWND;
+
+    pub fn hwnd(window: impl HasWindowHandle) -> HWND {
+        match window
+            .window_handle()
+            .expect("Failed to get window handle")
+            .as_raw()
+        {
+            RawWindowHandle::Win32(h) => HWND(h.hwnd.get() as _),
+            _ => unreachable!(), // guarded by compilation check above
+        }
     }
 }
 

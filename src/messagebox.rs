@@ -229,7 +229,7 @@ mod message_builder_ext {
         where
             S::Hwnd: IsUnset,
         {
-            self.hwnd(crate::hwnd(window))
+            self.hwnd(crate::rwh::hwnd(window))
         }
 
         pub fn block_other_windows(self, value: bool) -> MessageBuilder<'a, SetBlockOtherWindows<S>>

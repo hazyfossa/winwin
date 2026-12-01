@@ -6,8 +6,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WMSZ_BOTTOMRIGHT, WMSZ_LEFT, WMSZ_RIGHT, WMSZ_TOP, WMSZ_TOPLEFT, WMSZ_TOPRIGHT,
 };
 
-use crate::hwnd;
-
 const SUBCLASS_ID: usize = 0xA5A5;
 
 pub fn lock_aspect_ratio(window: impl HasWindowHandle, aspect_ratio: f64) {
@@ -18,8 +16,14 @@ pub fn lock_aspect_ratio(window: impl HasWindowHandle, aspect_ratio: f64) {
 
     let ratio_bits = aspect_ratio.to_bits() as usize;
     // Safety: `hwnd` is a live window; `subclass_proc` has the SUBCLASSPROC ABI.
-    let _ =
-        unsafe { SetWindowSubclass(hwnd(window), Some(subclass_proc), SUBCLASS_ID, ratio_bits) };
+    let _ = unsafe {
+        SetWindowSubclass(
+            crate::rwh::hwnd(window),
+            Some(subclass_proc),
+            SUBCLASS_ID,
+            ratio_bits,
+        )
+    };
 }
 
 unsafe extern "system" fn subclass_proc(
