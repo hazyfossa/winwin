@@ -1,4 +1,7 @@
-use std::sync::mpsc::{self, Sender};
+use std::{
+    path::PathBuf,
+    sync::mpsc::{self, Sender},
+};
 
 use bon::Builder;
 use webview2_com_sys::Microsoft::Web::WebView2::Win32::{
@@ -8,8 +11,6 @@ use webview2_com_sys::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2EnvironmentOptions, ICoreWebView2EnvironmentOptions_Impl,
 };
 use windows::core::{BOOL, Error, HRESULT, HSTRING, PCWSTR, PWSTR, Ref, Result, implement};
-
-use crate::WString;
 
 #[implement(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler)]
 struct Callback {
@@ -27,7 +28,8 @@ impl ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler_Impl for Callbac
 // TODO: optionally expose set-callbacks
 #[implement(ICoreWebView2EnvironmentOptions)]
 #[derive(Builder)]
-struct Options {
+pub struct Options {
+    user_data_dir: Option<PathBuf>,
     additional_browser_args: Option<String>,
     language: Option<String>,
     #[builder(default)]
@@ -37,8 +39,8 @@ struct Options {
 impl ICoreWebView2EnvironmentOptions_Impl for Options_Impl {
     fn AdditionalBrowserArguments(&self, value: *mut PWSTR) -> Result<()> {
         if let Some(current_value) = &self.additional_browser_args {
-            let string = WString::new(&current_value).as_pwstr();
-            unsafe { *value = string };
+            let string = HSTRING::from(current_value);
+            unsafe { *value = PWSTR::from_raw(string.as_ptr() as *mut _) }; // TODO: check safety
         }
 
         Ok(())
@@ -51,8 +53,8 @@ impl ICoreWebView2EnvironmentOptions_Impl for Options_Impl {
 
     fn Language(&self, value: *mut PWSTR) -> Result<()> {
         if let Some(current_value) = &self.language {
-            let string = WString::new(&current_value).as_pwstr();
-            unsafe { *value = string };
+            let string = HSTRING::from(current_value);
+            unsafe { *value = PWSTR::from_raw(string.as_ptr() as *mut _) }; // TODO: check safety
         }
 
         Ok(())
@@ -79,17 +81,17 @@ impl ICoreWebView2EnvironmentOptions_Impl for Options_Impl {
     }
 }
 
-#[allow(private_interfaces)]
-pub fn define_webview_environment(
-    user_data_folder: &str,
-    options: Options,
-) -> Result<ICoreWebView2Environment> {
+pub fn define_webview_environment(options: Options) -> Result<ICoreWebView2Environment> {
     let (tx, rx) = mpsc::channel();
 
     let callback = Callback { tx };
     let callback = ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler::from(callback);
 
-    let user_data_folder = HSTRING::from(user_data_folder);
+    let user_data_folder = options
+        .user_data_dir
+        .as_ref()
+        .map(|x| HSTRING::from(x.as_os_str()))
+        .unwrap_or_default();
 
     let options = ICoreWebView2EnvironmentOptions::from(options);
 

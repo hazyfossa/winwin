@@ -9,10 +9,8 @@ use windows::{
             SizeofResource, UpdateResourceW,
         },
     },
-    core::{Error, Free, PCWSTR, Result},
+    core::{Error, Free, HSTRING, PCWSTR, Result},
 };
-
-use crate::WString;
 
 // TODO: common resource-ref type: kind; id; lang
 
@@ -29,14 +27,14 @@ pub struct ResourceId {
 }
 
 enum ResourceName {
-    Text(WString),
+    Text(HSTRING),
     Int(u16),
 }
 
 impl ResourceId {
     fn as_pcwstr(&self) -> PCWSTR {
         match &self.name {
-            ResourceName::Text(text) => text.as_pcwstr(),
+            ResourceName::Text(text) => PCWSTR::from_raw(text.as_ptr()),
             ResourceName::Int(id) => int_resource(*id),
         }
     }
@@ -45,7 +43,7 @@ impl ResourceId {
 impl<'a> Into<ResourceId> for &'a str {
     fn into(self) -> ResourceId {
         ResourceId {
-            name: ResourceName::Text(WString::new(self)),
+            name: ResourceName::Text(HSTRING::from(self)),
         }
     }
 }
@@ -63,11 +61,11 @@ pub struct RemoteExe {
 }
 
 impl RemoteExe {
-    pub fn open(path: &str) -> Result<Self> {
-        let path = WString::new(path);
+    pub fn open(path: &Path) -> Result<Self> {
+        let path = HSTRING::from(path);
         let module = unsafe {
             LoadLibraryExW(
-                path.as_pcwstr(),
+                &path,
                 None,
                 LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE,
             )?
@@ -187,8 +185,8 @@ impl ResourceUpdateTx {
             .to_str()
             .ok_or(Error::new(E_FAIL, "Only utf-8 paths are supported"))?;
 
-        let path = WString::new(path);
-        let handle = unsafe { BeginUpdateResourceW(path.as_pcwstr(), allow_overwrite.into()) }?;
+        let path = HSTRING::from(path);
+        let handle = unsafe { BeginUpdateResourceW(&path, allow_overwrite.into()) }?;
 
         Ok(Self { handle })
     }

@@ -16,13 +16,11 @@ use windows::{
             MESSAGEBOX_STYLE, MessageBoxW,
         },
     },
-    core::Result,
+    core::{HSTRING, Result},
 };
 
 #[cfg(feature = "serde")]
 use serde::Deserialize;
-
-use crate::WString;
 
 struct Flags(MESSAGEBOX_STYLE);
 
@@ -208,17 +206,10 @@ impl<'a> Message<'a> {
             .define(self.has_help, MB_HELP)
             .finish();
 
-        let text = WString::new(self.text);
-        let title = self.title.map(WString::new);
+        let text = HSTRING::from(self.text);
+        let title = self.title.map(HSTRING::from).unwrap_or_default();
 
-        let ret = unsafe {
-            MessageBoxW(
-                self.hwnd,
-                text.as_pcwstr(),
-                title.as_ref().map_or_default(WString::as_pcwstr),
-                flags,
-            )
-        };
+        let ret = unsafe { MessageBoxW(self.hwnd, &text, &title, flags) };
 
         match ret {
             MESSAGEBOX_RESULT(0) => Err(unsafe { GetLastError().into() }),

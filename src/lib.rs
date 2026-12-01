@@ -8,11 +8,7 @@ pub mod resources;
 pub mod webview_env;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows::{
-    Win32::Foundation::HWND,
-    core::{HSTRING, PCWSTR},
-};
-use windows_core::PWSTR;
+use windows::Win32::Foundation::HWND;
 
 #[cfg(not(target_os = "windows"))]
 compile_error!("WinWin is only supported on windows");
@@ -29,22 +25,6 @@ fn hwnd(window: impl HasWindowHandle) -> HWND {
     }
 }
 
-pub(crate) struct WString(HSTRING);
-
-impl WString {
-    pub(crate) fn new(text: &str) -> Self {
-        Self(HSTRING::from(text))
-    }
-
-    pub fn as_pwstr(&mut self) -> PWSTR {
-        PWSTR::from_raw(self.0.as_ptr() as *mut _)
-    }
-
-    pub fn as_pcwstr(&self) -> PCWSTR {
-        PCWSTR::from_raw(self.0.as_ptr())
-    }
-}
-
 #[cfg(feature = "tracing-layer")]
 pub mod tracing_layer {
     use std::io;
@@ -55,8 +35,7 @@ pub mod tracing_layer {
         layer::{Context, Filter},
     };
     use windows::Win32::System::Diagnostics::Debug::{IsDebuggerPresent, OutputDebugStringW};
-
-    use crate::WString;
+    use windows::core::HSTRING;
 
     /// Should be used both
     /// - as a writer - to forward logs as windows debugging events
@@ -72,9 +51,9 @@ pub mod tracing_layer {
                 )
             })?;
 
-            let arg = WString::new(text);
+            let arg = HSTRING::from(text);
             // `arg` owns the buffer the pointer refers to, and outlives the call.
-            unsafe { OutputDebugStringW(arg.as_pcwstr()) };
+            unsafe { OutputDebugStringW(&arg) };
 
             Ok(buf.len())
         }
