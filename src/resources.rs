@@ -12,7 +12,7 @@ use windows::{
     core::{Error, Free, PCWSTR, Result},
 };
 
-use crate::pass_text;
+use crate::WString;
 
 // TODO: common resource-ref type: kind; id; lang
 
@@ -20,14 +20,32 @@ pub const fn int_resource(id: u16) -> PCWSTR {
     PCWSTR::from_raw(id as usize as *const u16)
 }
 
+/// A resource name, either a literal string or a `MAKEINTRESOURCE` id.
+///
+/// String names are owned here: the resource APIs take a `PCWSTR`, and a pointer
+/// into a temporary `HSTRING` would be freed before the call uses it.
 pub struct ResourceId {
-    lpname: PCWSTR,
+    name: ResourceName,
+}
+
+enum ResourceName {
+    Text(WString),
+    Int(u16),
+}
+
+impl ResourceId {
+    fn as_pcwstr(&self) -> PCWSTR {
+        match &self.name {
+            ResourceName::Text(text) => text.as_pcwstr(),
+            ResourceName::Int(id) => int_resource(*id),
+        }
+    }
 }
 
 impl<'a> Into<ResourceId> for &'a str {
     fn into(self) -> ResourceId {
         ResourceId {
-            lpname: pass_text(self),
+            name: ResourceName::Text(WString::new(self)),
         }
     }
 }
@@ -35,7 +53,7 @@ impl<'a> Into<ResourceId> for &'a str {
 impl Into<ResourceId> for u16 {
     fn into(self) -> ResourceId {
         ResourceId {
-            lpname: int_resource(self),
+            name: ResourceName::Int(self),
         }
     }
 }
@@ -46,9 +64,10 @@ pub struct RemoteExe {
 
 impl RemoteExe {
     pub fn open(path: &str) -> Result<Self> {
+        let path = WString::new(path);
         let module = unsafe {
             LoadLibraryExW(
-                pass_text(path),
+                path.as_pcwstr(),
                 None,
                 LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE,
             )?
@@ -122,7 +141,9 @@ impl<'a> Resources<'a> {
         &self,
         id: impl Into<ResourceId>,
     ) -> Result<Option<Kind::Repr<'a>>> {
-        let lpname = id.into().lpname;
+        // Held for the whole call: the pointers below borrow it.
+        let id = id.into();
+        let lpname = id.as_pcwstr();
         let lptype = int_resource(Kind::ID);
         let hres = unsafe { FindResourceW(self.module_ref, lpname, lptype) };
 
@@ -166,7 +187,8 @@ impl ResourceUpdateTx {
             .to_str()
             .ok_or(Error::new(E_FAIL, "Only utf-8 paths are supported"))?;
 
-        let handle = unsafe { BeginUpdateResourceW(pass_text(path), allow_overwrite.into()) }?;
+        let path = WString::new(path);
+        let handle = unsafe { BeginUpdateResourceW(path.as_pcwstr(), allow_overwrite.into()) }?;
 
         Ok(Self { handle })
     }
@@ -179,7 +201,9 @@ impl ResourceUpdateTx {
         let bytes = Kind::to_bytes(data);
 
         let lptype = int_resource(Kind::ID);
-        let lpname = id.into().lpname;
+        // Held for the whole call: `lpname` borrows it.
+        let id = id.into();
+        let lpname = id.as_pcwstr();
         let lpdata = Some(bytes.as_ptr() as _);
         let wlanguage = LANG;
         let cb = bytes.len().try_into().map_err(|_| {

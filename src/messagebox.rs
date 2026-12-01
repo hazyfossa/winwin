@@ -22,7 +22,7 @@ use windows::{
 #[cfg(feature = "serde")]
 use serde::Deserialize;
 
-use crate::pass_text;
+use crate::WString;
 
 struct Flags(MESSAGEBOX_STYLE);
 
@@ -208,11 +208,14 @@ impl<'a> Message<'a> {
             .define(self.has_help, MB_HELP)
             .finish();
 
+        let text = WString::new(self.text);
+        let title = self.title.map(WString::new);
+
         let ret = unsafe {
             MessageBoxW(
                 self.hwnd,
-                pass_text(self.text),
-                self.title.map_or_default(pass_text),
+                text.as_pcwstr(),
+                title.as_ref().map_or_default(WString::as_pcwstr),
                 flags,
             )
         };
