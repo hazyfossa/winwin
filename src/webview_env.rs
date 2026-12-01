@@ -26,17 +26,22 @@ impl ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler_Impl for Callbac
 
 // TODO: store as WString in builder, saving reallocations
 // TODO: optionally expose set-callbacks
+// TODO: split builder and COM object
 #[implement(ICoreWebView2EnvironmentOptions)]
 #[derive(Builder)]
-pub struct Options {
-    user_data_dir: Option<PathBuf>,
+#[builder(finish_fn(vis = ""))]
+#[builder(on(String, into))]
+#[builder(on(PathBuf, into))]
+pub struct WebviewEnv {
+    user_data_folder: Option<PathBuf>,
+    browser_executable_folder: Option<PathBuf>,
     additional_browser_args: Option<String>,
-    language: Option<String>,
     #[builder(default)]
     allow_sso_with_os_account: bool,
+    language: Option<String>,
 }
 
-impl ICoreWebView2EnvironmentOptions_Impl for Options_Impl {
+impl ICoreWebView2EnvironmentOptions_Impl for WebviewEnv_Impl {
     fn AdditionalBrowserArguments(&self, value: *mut PWSTR) -> Result<()> {
         if let Some(current_value) = &self.additional_browser_args {
             let string = HSTRING::from(current_value);
@@ -81,23 +86,39 @@ impl ICoreWebView2EnvironmentOptions_Impl for Options_Impl {
     }
 }
 
-pub fn define_webview_environment(options: Options) -> Result<ICoreWebView2Environment> {
-    let (tx, rx) = mpsc::channel();
+macro_rules! maybe_pass_string {
+    ($target:ident = $($source:tt)*) => { pastey::paste! {
+        let [<$target _alloc>] = $($source)*.as_ref().map(|x| HSTRING::from(x.as_os_str()));
+        let $target = [<$target _alloc>].map(|x| PCWSTR::from_raw(x.as_ptr())).unwrap_or(PCWSTR::null());
+    }};
+}
 
-    let callback = Callback { tx };
-    let callback = ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler::from(callback);
+impl<S> WebviewEnvBuilder<S>
+where
+    S: webview_env_builder::IsComplete,
+{
+    pub fn define_over_com(self) -> Result<ICoreWebView2Environment> {
+        let options = self.build();
 
-    let user_data_folder = options
-        .user_data_dir
-        .as_ref()
-        .map(|x| HSTRING::from(x.as_os_str()))
-        .unwrap_or_default();
+        let (tx, rx) = mpsc::channel();
 
-    let options = ICoreWebView2EnvironmentOptions::from(options);
+        let callback = Callback { tx };
+        let callback = ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler::from(callback);
 
-    unsafe {
-        CreateCoreWebView2EnvironmentWithOptions(None, &user_data_folder, &options, &callback)?
-    };
+        maybe_pass_string!(userdatafolder = options.user_data_folder);
+        maybe_pass_string!(browserexecutablefolder = options.browser_executable_folder);
 
-    rx.recv().map_err(|_| Error::empty()).flatten()
+        let options = ICoreWebView2EnvironmentOptions::from(options);
+
+        unsafe {
+            CreateCoreWebView2EnvironmentWithOptions(
+                browserexecutablefolder,
+                userdatafolder,
+                &options,
+                &callback,
+            )?
+        };
+
+        rx.recv().map_err(|_| Error::empty()).flatten()
+    }
 }
