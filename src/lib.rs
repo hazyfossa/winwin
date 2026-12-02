@@ -54,7 +54,7 @@ pub mod tracing_layer {
             })?;
 
             let arg = HSTRING::from(text);
-            // `arg` owns the buffer the pointer refers to, and outlives the call.
+            // Safety: `arg` owns the buffer the pointer refers to, and outlives the call.
             unsafe { OutputDebugStringW(&arg) };
 
             Ok(buf.len())
