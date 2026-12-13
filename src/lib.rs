@@ -1,3 +1,9 @@
+#![cfg(windows)]
+
+pub(crate) mod private {
+    pub trait Sealed {}
+}
+
 #[cfg(feature = "lock-aspect-ratio")]
 pub mod aspect_ratio;
 #[cfg(feature = "messagebox")]
@@ -6,9 +12,6 @@ pub mod messagebox;
 pub mod resources;
 #[cfg(feature = "webview-env")]
 pub mod webview_env;
-
-#[cfg(not(target_os = "windows"))]
-compile_error!("WinWin is only supported on windows");
 
 #[cfg(feature = "rwh")]
 mod rwh {

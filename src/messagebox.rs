@@ -235,6 +235,7 @@ mod message_builder_ext {
         pub fn block_other_windows(self, value: bool) -> MessageBuilder<'a, SetBlockOtherWindows<S>>
         where
             S::BlockOtherWindows: IsUnset,
+            S::Hwnd: IsSet,
         {
             self.internal_block_other_windows(value)
         }

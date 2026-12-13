@@ -98,9 +98,12 @@ pub struct Resources<'a> {
     _p: PhantomData<&'a ()>,
 }
 
+pub mod version_info;
+
 pub mod resource_kind {
-    // TODO: Seal
-    pub trait T {
+    use crate::{private, resources::version_info::VersionInfoRef};
+
+    pub trait T: private::Sealed {
         const ID: u16;
         type Repr<'a>;
 
@@ -110,7 +113,12 @@ pub mod resource_kind {
         fn to_bytes<'a>(repr: Self::Repr<'a>) -> &'a [u8];
     }
 
+    pub trait HasDefaultId: T {
+        const DEFAULT_ID: u16;
+    }
+
     pub struct Data;
+    impl private::Sealed for Data {}
     impl T for Data {
         const ID: u16 = 10;
         type Repr<'a> = &'a [u8];
@@ -122,6 +130,25 @@ pub mod resource_kind {
         fn to_bytes<'a>(repr: Self::Repr<'a>) -> &'a [u8] {
             repr
         }
+    }
+
+    pub struct VersionInfo;
+    impl private::Sealed for VersionInfo {}
+    impl T for VersionInfo {
+        const ID: u16 = 16;
+        type Repr<'a> = VersionInfoRef<'a>;
+
+        fn parse(bytes: &[u8]) -> Option<Self::Repr<'_>> {
+            VersionInfoRef::parse(bytes)
+        }
+
+        fn to_bytes<'a>(repr: Self::Repr<'a>) -> &'a [u8] {
+            repr.bytes
+        }
+    }
+
+    impl HasDefaultId for VersionInfo {
+        const DEFAULT_ID: u16 = 1;
     }
 }
 
@@ -135,7 +162,13 @@ impl<'a> Resources<'a> {
         }
     }
 
-    pub fn open<Kind: resource_kind::T>(
+    pub fn open<Kind: resource_kind::T + resource_kind::HasDefaultId>(
+        &self,
+    ) -> Result<Option<Kind::Repr<'a>>> {
+        self.open_id::<Kind>(Kind::DEFAULT_ID)
+    }
+
+    pub fn open_id<Kind: resource_kind::T>(
         &self,
         id: impl Into<ResourceId>,
     ) -> Result<Option<Kind::Repr<'a>>> {
